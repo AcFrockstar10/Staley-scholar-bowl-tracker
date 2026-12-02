@@ -602,8 +602,8 @@
                 </div>
             </div>
 
-            <!-- Active Match Lineup & Swaps Panel -->
-            <div class="lineup-panel">
+            <!-- Active Match Lineup & Swaps Panel (Real Matches Only) -->
+            <div class="lineup-panel" id="lineupPanel">
                 <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
                     <h3>Match Starting Lineup & Substitutions (Swaps)</h3>
                     <button class="primary" style="padding: 6px 12px; font-size: 12px;" onclick="addSwapRow()">+ Add Substitution</button>
@@ -770,7 +770,6 @@
         }
     }
 
-    // Push any local changes up to Firebase Realtime Database
     window.syncToCloud = function(path, data) {
         if (isSyncingFromCloud) return;
         updateSyncStatus("☁️ Syncing...");
@@ -782,7 +781,6 @@
             });
     };
 
-    // Listen for real-time updates from other devices
     onValue(ref(db, 'scholarBowl'), (snapshot) => {
         const cloudData = snapshot.val();
         updateSyncStatus("☁️ Cloud Synced");
@@ -816,7 +814,6 @@
             localStorage.setItem('scholar_bowl_swaps', JSON.stringify(cloudData.swaps));
         }
 
-        // Refresh UI to match cloud data
         window.buildStartingLineupUI();
         window.buildScoreSheet();
         if (document.getElementById('tab-leaderboards').classList.contains('active')) {
@@ -958,6 +955,14 @@
         renderRosterTags();
     }
 
+    function toggleLineupPanelVisibility() {
+        const lineupPanel = document.getElementById('lineupPanel');
+        const matchTypeSelect = document.getElementById('matchType');
+        if (!lineupPanel || !matchTypeSelect) return;
+
+        lineupPanel.style.display = (matchTypeSelect.value === 'real') ? 'block' : 'none';
+    }
+
     window.buildStartingLineupUI = function() {
         const grid = document.getElementById('startingLineupGrid');
         if (!grid) return;
@@ -983,6 +988,7 @@
         }
         grid.innerHTML = html;
         renderSwapRows();
+        toggleLineupPanelVisibility();
     };
 
     function saveLineupState() {
@@ -1075,6 +1081,8 @@
 
         let savedType = localStorage.getItem('scholar_bowl_match_type');
         if(savedType) document.getElementById('matchType').value = savedType;
+
+        toggleLineupPanelVisibility();
 
         const matchType = document.getElementById('matchType').value;
         let savedState = [];
@@ -1260,6 +1268,7 @@
 
     function updateScorecard() { 
         saveCurrentSheetState();
+        toggleLineupPanelVisibility();
         buildScoreSheet(); 
     }
 
