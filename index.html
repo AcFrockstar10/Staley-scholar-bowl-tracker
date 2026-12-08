@@ -772,20 +772,20 @@
     <div id="tab-leaderboards" class="tab-content">
         <div class="card">
             <h2>Player Leaderboards & Analytics</h2>
-            <p style="color: var(--text-muted); margin-bottom: 20px;">Review cumulative player performance, match attendance counts, win-loss records, milestone & achievement badges, and accuracy conversion rates.</p>
+            <p style="color: var(--text-muted); margin-bottom: 20px;">Review cumulative tossup performance, match attendance counts, win-loss records, milestone & achievement badges, and accuracy conversion rates.</p>
             
             <div class="leaderboard-grid">
                 <div>
-                    <h3>Real Matches (Attended / Points)</h3>
+                    <h3>Real Matches (Attended / Tossup Pts)</h3>
                     <table class="lb-table" id="realLbTable">
-                        <thead><tr><th>Rank</th><th>Player</th><th>Matches</th><th>Q</th><th>Points</th></tr></thead>
+                        <thead><tr><th>Rank</th><th>Player</th><th>Matches</th><th>Q</th><th>Tossup Pts</th></tr></thead>
                         <tbody></tbody>
                     </table>
                 </div>
                 <div>
-                    <h3>Practice Matches</h3>
+                    <h3>Practice Matches (Tossup Pts)</h3>
                     <table class="lb-table" id="practiceLbTable">
-                        <thead><tr><th>Rank</th><th>Player</th><th>Q</th><th>Points</th></tr></thead>
+                        <thead><tr><th>Rank</th><th>Player</th><th>Q</th><th>Tossup Pts</th></tr></thead>
                         <tbody></tbody>
                     </table>
                 </div>
@@ -793,7 +793,7 @@
 
             <div style="margin-top: 40px;">
                 <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 15px; margin-bottom: 15px;">
-                    <h3>Player Efficiency & Analytics</h3>
+                    <h3>Player Efficiency & Analytics (Tossup Points Only)</h3>
                     <div style="display: flex; align-items: center; gap: 10px;">
                         <label style="font-size: 13px; font-weight: bold;">View Category:</label>
                         <select id="analyticsFilter" onchange="renderLeaderboards()" style="padding: 8px 14px; border-radius: 8px; border: 1px solid var(--border);">
@@ -812,8 +812,8 @@
                                 <th>Matches</th>
                                 <th>Tossups Correct</th>
                                 <th>Accuracy (%)</th>
-                                <th>Total Points</th>
-                                <th>Average Pts / Match</th>
+                                <th>Tossup Points</th>
+                                <th>Avg Tossup Pts / Match</th>
                             </tr>
                         </thead>
                         <tbody></tbody>
@@ -856,7 +856,7 @@
 <div id="editMatchModal" class="modal-backdrop">
     <div class="card modal-card">
         <h3>Edit Submitted Match</h3>
-        <p style="color: var(--text-muted); font-size: 13px; margin-top: 4px; margin-bottom: 16px;">Update match details or individual player tossups and points.</p>
+        <p style="color: var(--text-muted); font-size: 13px; margin-top: 4px; margin-bottom: 16px;">Update match details or individual player tossups and tossup points (bonuses are excluded from player points).</p>
 
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 18px;">
             <div class="lineup-item">
@@ -880,7 +880,7 @@
         </div>
 
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
-            <h4>Recorded Player Responses</h4>
+            <h4>Recorded Player Tossup Responses</h4>
             <button type="button" class="success" style="padding: 6px 12px; font-size: 12px;" onclick="addEditRecordRow()">+ Add Response</button>
         </div>
 
@@ -1022,7 +1022,7 @@
             badges += `<span class="achievement-badge" title="Veteran: Played 5+ matches">⭐ Veteran</span>`;
         }
         if (totalPts >= 100) {
-            badges += `<span class="achievement-badge" title="Centurion: Scored 100+ points">💯 Centurion</span>`;
+            badges += `<span class="achievement-badge" title="Centurion: Scored 100+ tossup points">💯 Centurion</span>`;
         }
         return badges;
     }
@@ -1514,10 +1514,12 @@
                             let verifiedName = matchPlayerToRoster(rawName);
 
                             if (verifiedName) {
+                                const qCorrect = parseInt(stat.qCorrect ?? stat.correct ?? 0, 10) || 0;
+                                const rawPts = parseInt(stat.points ?? 0, 10) || 0;
                                 verifiedStats.push({
                                     player: verifiedName,
-                                    qCorrect: stat.qCorrect ?? stat.correct ?? 0,
-                                    points: stat.points ?? 0
+                                    qCorrect,
+                                    points: rawPts
                                 });
                             }
                         });
@@ -1537,20 +1539,20 @@
 
                         let playerRows = '';
                         verifiedStats.forEach(stat => {
-                            playerRows += `<tr><td>${stat.player}</td><td>${stat.qCorrect}</td><td>${stat.points} pts</td></tr>`;
+                            playerRows += `<tr><td>${stat.player}</td><td>${stat.qCorrect}</td><td>${stat.points} tossup pts</td></tr>`;
                         });
 
                         document.getElementById('scanStatusBox').innerHTML = `
                             <p style="color: var(--accent); font-weight: bold; margin-bottom: 8px;">✓ ${data.message}</p>
                             <p style="margin-bottom: 6px;"><strong>Match:</strong> ${data.data.matchName || 'Match'} (${matchOutcome.toUpperCase()})</p>
                             <p style="margin-bottom: 10px;"><strong>Team Scores:</strong> Team 1 (${t1Score}) - Team 2 (${t2Score})</p>
-                            <p style="font-weight: bold; margin-bottom: 4px;">Verified Roster & Stats (≤ 2 letter variance):</p>
+                            <p style="font-weight: bold; margin-bottom: 4px;">Verified Roster & Tossup Stats (≤ 2 letter variance):</p>
                             <table class="response-table">
                                 <thead>
                                     <tr>
                                         <th>Player</th>
                                         <th>Q Correct</th>
-                                        <th>Points</th>
+                                        <th>Tossup Points</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -1633,21 +1635,47 @@
         rows.forEach(tr => {
             const t1Player = tr.querySelector('.t1-player').value;
             const t1Q = tr.querySelector('.t1-q').value;
-            if (t1Player !== 'N/A' && (t1Q === '10' || t1Q === '15')) {
-                matchRecords.push({ player: t1Player, qCorrect: 1, points: parseInt(t1Q) });
-                t1Total += parseInt(t1Q);
+            if (t1Q) {
+                const qVal = parseInt(t1Q, 10);
+                if (!isNaN(qVal)) {
+                    t1Total += qVal;
+                    if (t1Player !== 'N/A') {
+                        matchRecords.push({
+                            player: t1Player,
+                            qCorrect: (qVal === 10 || qVal === 15) ? 1 : 0,
+                            points: qVal // Tossup points only (no bonuses)
+                        });
+                    }
+                }
             }
             ['t1-b1', 't1-b2', 't1-b3'].forEach(bCls => {
                 let bInput = tr.querySelector(`.${bCls}`);
-                if(bInput && bInput.value === '10') t1Total += 10;
+                if (bInput && bInput.value === '10') t1Total += 10;
             });
 
             const t2Player = tr.querySelector('.t2-player').value;
             const t2Q = tr.querySelector('.t2-q').value;
-            if (matchType === 'practice' && t2Player !== 'N/A' && (t2Q === '10' || t2Q === '15')) {
-                matchRecords.push({ player: t2Player, qCorrect: 1, points: parseInt(t2Q) });
+            if (t2Q) {
+                const q2Val = parseInt(t2Q, 10);
+                if (!isNaN(q2Val)) {
+                    t2Total += q2Val;
+                    if (matchType === 'practice' && t2Player !== 'N/A') {
+                        matchRecords.push({
+                            player: t2Player,
+                            qCorrect: (q2Val === 10 || q2Val === 15) ? 1 : 0,
+                            points: q2Val // Tossup points only (no bonuses)
+                        });
+                    }
+                }
             }
+            ['t2-b1', 't2-b2', 't2-b3'].forEach(bCls => {
+                let bInput = tr.querySelector(`.${bCls}`);
+                if (bInput && bInput.value === '10') t2Total += 10;
+            });
         });
+
+        if (t1Total < 0) t1Total = 0;
+        if (t2Total < 0) t2Total = 0;
 
         let matchOutcome = t1Total >= t2Total ? 'win' : 'loss';
 
@@ -1662,7 +1690,6 @@
         });
         persistMatches(savedMatches);
 
-        // Reset the entry sheet, lineup, and swaps while keeping all saved matches & responses
         localStorage.removeItem('scholar_bowl_current_sheet');
         localStorage.removeItem('scholar_bowl_swaps');
         localStorage.setItem('scholar_bowl_lineup', JSON.stringify(['', '', '', '']));
@@ -1728,7 +1755,7 @@
                 ${playerOptions}
             </select>
             <input type="number" class="edit-rec-q" min="0" value="${record.qCorrect ?? 1}" placeholder="Q Correct">
-            <input type="number" class="edit-rec-pts" step="5" value="${record.points ?? 0}" placeholder="Points">
+            <input type="number" class="edit-rec-pts" step="5" value="${record.points ?? 0}" placeholder="Tossup Pts">
             <button type="button" class="danger" style="padding: 8px 12px;" onclick="this.parentElement.remove()">✕</button>
         `;
         container.appendChild(row);
@@ -1795,7 +1822,7 @@
         listEl.innerHTML = savedMatches.map((m, idx) => {
             const records = Array.isArray(m.records) ? m.records : [];
             const pillsHtml = records.length
-                ? records.map(r => `<span class="response-pill"><strong>${r.player}</strong>: ${r.qCorrect}Q (${r.points} pts)</span>`).join('')
+                ? records.map(r => `<span class="response-pill"><strong>${r.player}</strong>: ${r.qCorrect}Q (${r.points} tossup pts)</span>`).join('')
                 : `<span style="color: var(--text-muted); font-size: 12px;">No player tossup responses recorded.</span>`;
 
             return `
@@ -1945,7 +1972,7 @@
 
             let wins = winsMap[p] || 0;
             let losses = lossesMap[p] || 0;
-            let barWidth = Math.min(100, Math.round((stats.points / maxPts) * 100));
+            let barWidth = Math.min(100, Math.max(0, Math.round((stats.points / maxPts) * 100)));
             let milestoneTag = getMilestoneBadge(totalQ);
             let achievementTags = getAchievementBadges(totalQ, stats.points, matches, maxQPerMatchMap[p] || 0);
 
