@@ -311,6 +311,19 @@
             transform: translateY(-1px);
         }
 
+        button.secondary {
+            background: transparent;
+            color: var(--text-main);
+            border: 1px solid var(--border);
+            cursor: pointer;
+            font-weight: 600;
+        }
+
+        button.secondary:hover {
+            border-color: var(--primary);
+            color: var(--primary);
+        }
+
         .live-score-banner {
             display: flex;
             justify-content: space-around;
@@ -555,6 +568,92 @@
             padding: 0;
             font-size: 14px;
         }
+
+        .history-card {
+            background: var(--bg-color);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 18px 20px;
+            margin-bottom: 14px;
+        }
+
+        .history-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin-bottom: 10px;
+        }
+
+        .history-meta {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .pill-badge {
+            font-size: 11px;
+            font-weight: 700;
+            padding: 3px 10px;
+            border-radius: 20px;
+            background: var(--card-bg);
+            border: 1px solid var(--border);
+            color: var(--text-main);
+        }
+
+        .response-pills {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-top: 8px;
+        }
+
+        .response-pill {
+            font-size: 12px;
+            padding: 5px 10px;
+            border-radius: 8px;
+            background: var(--card-bg);
+            border: 1px solid var(--border);
+        }
+
+        .modal-backdrop {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.6);
+            backdrop-filter: blur(4px);
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+            padding: 20px;
+        }
+
+        .modal-card {
+            width: 650px;
+            max-width: 95%;
+            max-height: 88vh;
+            overflow-y: auto;
+            margin-bottom: 0;
+        }
+
+        .edit-record-row {
+            display: grid;
+            grid-template-columns: 1.5fr 1fr 1fr auto;
+            gap: 10px;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+
+        @media(max-width: 600px) {
+            .edit-record-row {
+                grid-template-columns: 1fr 1fr;
+            }
+        }
     </style>
 </head>
 <body>
@@ -721,13 +820,24 @@
                     </table>
                 </div>
             </div>
+
+            <!-- Submitted Matches & Past Responses -->
+            <div style="margin-top: 40px;">
+                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 15px;">
+                    <div>
+                        <h3>Saved Matches & Past Responses</h3>
+                        <p style="color: var(--text-muted); font-size: 13px;">Edit any submitted match or its recorded tossup responses without clearing your history.</p>
+                    </div>
+                </div>
+                <div id="savedMatchesList"></div>
+            </div>
         </div>
     </div>
 </div>
 
 <!-- Roster Management Modal -->
-<div id="rosterModal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.6); backdrop-filter: blur(4px); align-items:center; justify-content:center; z-index:1000;">
-    <div class="card" style="width: 450px; max-width: 90%;">
+<div id="rosterModal" class="modal-backdrop">
+    <div class="card modal-card" style="width: 450px;">
         <h3>Manage Team Roster</h3>
         <p style="color: var(--text-muted); font-size: 13px; margin-top: 5px;">Add or remove players from your active school roster.</p>
         
@@ -739,6 +849,47 @@
         </div>
 
         <button class="primary" style="width:100%;" onclick="closeRosterModal()">Done & Save</button>
+    </div>
+</div>
+
+<!-- Edit Submitted Match Modal -->
+<div id="editMatchModal" class="modal-backdrop">
+    <div class="card modal-card">
+        <h3>Edit Submitted Match</h3>
+        <p style="color: var(--text-muted); font-size: 13px; margin-top: 4px; margin-bottom: 16px;">Update match details or individual player tossups and points.</p>
+
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 18px;">
+            <div class="lineup-item">
+                <label>Match Name</label>
+                <input type="text" id="editMatchName">
+            </div>
+            <div class="lineup-item">
+                <label>Match Type</label>
+                <select id="editMatchType">
+                    <option value="real">Real Match</option>
+                    <option value="practice">Practice Match</option>
+                </select>
+            </div>
+            <div class="lineup-item">
+                <label>Outcome</label>
+                <select id="editMatchOutcome">
+                    <option value="win">Win</option>
+                    <option value="loss">Loss</option>
+                </select>
+            </div>
+        </div>
+
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+            <h4>Recorded Player Responses</h4>
+            <button type="button" class="success" style="padding: 6px 12px; font-size: 12px;" onclick="addEditRecordRow()">+ Add Response</button>
+        </div>
+
+        <div id="editMatchRecordsContainer"></div>
+
+        <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px;">
+            <button type="button" class="secondary" onclick="closeEditMatchModal()">Cancel</button>
+            <button type="button" class="primary" onclick="saveEditedMatch()">Save Changes</button>
+        </div>
     </div>
 </div>
 
@@ -797,9 +948,9 @@
         }
         if (cloudData.currentSheet !== undefined) {
             localStorage.setItem('scholar_bowl_current_sheet', JSON.stringify(cloudData.currentSheet));
-            if (cloudData.currentSheet.length > 20) {
-                window.totalQuestionsCount = cloudData.currentSheet.length;
-            }
+            window.totalQuestionsCount = (Array.isArray(cloudData.currentSheet) && cloudData.currentSheet.length > 20)
+                ? cloudData.currentSheet.length
+                : 20;
         }
         if (cloudData.matchName !== undefined) {
             localStorage.setItem('scholar_bowl_match_name', cloudData.matchName);
@@ -833,6 +984,21 @@
 
     window.totalQuestionsCount = 20;
     let lastScannedMatchData = null;
+    let editingMatchIndex = null;
+
+    function getSavedMatches() {
+        try {
+            const parsed = JSON.parse(localStorage.getItem('scholar_bowl_matches') || '[]');
+            return Array.isArray(parsed) ? parsed : [];
+        } catch (e) {
+            return [];
+        }
+    }
+
+    function persistMatches(matches) {
+        localStorage.setItem('scholar_bowl_matches', JSON.stringify(matches));
+        if (window.syncToCloud) window.syncToCloud('matches', matches);
+    }
 
     function getMilestoneBadge(qCount) {
         const milestones = [300, 250, 200, 150, 100, 75, 50, 25];
@@ -969,7 +1135,7 @@
 
         let savedLineup = [];
         try {
-            savedLineup = JSON.parse(localStorage.getItem('scholar_bowl_lineup')) || [window.schoolRoster[0]||'', window.schoolRoster[1]||'', window.schoolRoster[2]||'', window.schoolRoster[3]||''];
+            savedLineup = JSON.parse(localStorage.getItem('scholar_bowl_lineup')) || ['', '', '', ''];
         } catch(e) { savedLineup = ['', '', '', '']; }
 
         let html = '';
@@ -1361,6 +1527,8 @@
                         let matchOutcome = t1Score >= t2Score ? 'win' : 'loss';
 
                         lastScannedMatchData = {
+                            id: Date.now().toString(),
+                            submittedAt: new Date().toLocaleString(),
                             name: data.data.matchName || "Scanned Match",
                             type: "real",
                             outcome: matchOutcome,
@@ -1417,17 +1585,22 @@
         }
 
         const selectedType = document.getElementById('scanMatchTypeSelect').value;
-        lastScannedMatchData.type = selectedType;
+        const entryToSave = {
+            ...JSON.parse(JSON.stringify(lastScannedMatchData)),
+            id: Date.now().toString(),
+            submittedAt: new Date().toLocaleString(),
+            type: selectedType
+        };
 
-        let savedMatches = [];
-        try {
-            savedMatches = JSON.parse(localStorage.getItem('scholar_bowl_matches') || '[]');
-        } catch(e) { savedMatches = []; }
+        const savedMatches = getSavedMatches();
+        savedMatches.push(entryToSave);
+        persistMatches(savedMatches);
 
-        savedMatches.push(JSON.parse(JSON.stringify(lastScannedMatchData)));
-        localStorage.setItem('scholar_bowl_matches', JSON.stringify(savedMatches));
-        if (window.syncToCloud) window.syncToCloud('matches', savedMatches);
-        alert(`Successfully saved "${lastScannedMatchData.name}" to the ${selectedType} leaderboard!`);
+        lastScannedMatchData = null;
+        document.getElementById('scorePhotoInput').value = '';
+        document.getElementById('photoPreviewArea').innerHTML = `<p style="color: var(--text-muted);">No photo uploaded yet.</p>`;
+        document.getElementById('scanStatusBox').innerHTML = `<p style="color: var(--accent); font-weight: bold;">✓ Saved to ${selectedType} matches. Ready for next scoresheet.</p>`;
+        renderLeaderboards();
     }
 
     function clearAllData() {
@@ -1439,15 +1612,18 @@
                 window.syncToCloud('matches', []);
                 window.syncToCloud('currentSheet', []);
                 window.syncToCloud('swaps', []);
+                window.syncToCloud('lineup', ['', '', '', '']);
             }
             buildStartingLineupUI();
             buildScoreSheet();
+            renderLeaderboards();
         }
     }
 
     function saveMatchData() {
         playClickSound();
-        const matchName = document.getElementById('matchName').value || "Unnamed Match";
+        const matchNameInput = document.getElementById('matchName');
+        const matchName = matchNameInput.value.trim() || "Unnamed Match";
         const matchType = document.getElementById('matchType').value;
         const rows = document.querySelectorAll('#scoreSheetBody tr');
         let matchRecords = [];
@@ -1475,26 +1651,171 @@
 
         let matchOutcome = t1Total >= t2Total ? 'win' : 'loss';
 
-        let savedMatches = [];
-        try {
-            savedMatches = JSON.parse(localStorage.getItem('scholar_bowl_matches') || '[]');
-        } catch(e) { savedMatches = []; }
+        const savedMatches = getSavedMatches();
+        savedMatches.push({
+            id: Date.now().toString(),
+            submittedAt: new Date().toLocaleString(),
+            name: matchName,
+            type: matchType,
+            outcome: matchOutcome,
+            records: matchRecords
+        });
+        persistMatches(savedMatches);
 
-        savedMatches.push({ name: matchName, type: matchType, outcome: matchOutcome, records: matchRecords });
-        localStorage.setItem('scholar_bowl_matches', JSON.stringify(savedMatches));
+        // Reset the entry sheet, lineup, and swaps while keeping all saved matches & responses
         localStorage.removeItem('scholar_bowl_current_sheet');
         localStorage.removeItem('scholar_bowl_swaps');
+        localStorage.setItem('scholar_bowl_lineup', JSON.stringify(['', '', '', '']));
+        matchNameInput.value = '';
+        localStorage.setItem('scholar_bowl_match_name', '');
+        window.totalQuestionsCount = 20;
 
         if (window.syncToCloud) {
-            window.syncToCloud('matches', savedMatches);
             window.syncToCloud('currentSheet', []);
             window.syncToCloud('swaps', []);
+            window.syncToCloud('lineup', ['', '', '', '']);
+            window.syncToCloud('matchName', '');
         }
 
-        alert(`Match "${matchName}" saved and synced to leaderboard! (${matchOutcome.toUpperCase()})`);
-        window.totalQuestionsCount = 20;
+        alert(`Match "${matchName}" saved! (${matchOutcome.toUpperCase()}) — Entry sheet reset for the next match.`);
         buildStartingLineupUI();
         buildScoreSheet();
+        renderLeaderboards();
+    }
+
+    window.openEditMatchModal = function(matchIndex) {
+        playClickSound();
+        const matches = getSavedMatches();
+        const match = matches[matchIndex];
+        if (!match) return;
+
+        editingMatchIndex = matchIndex;
+        document.getElementById('editMatchName').value = match.name || '';
+        document.getElementById('editMatchType').value = match.type || 'real';
+        document.getElementById('editMatchOutcome').value = match.outcome || 'win';
+
+        const container = document.getElementById('editMatchRecordsContainer');
+        container.innerHTML = '';
+
+        const records = Array.isArray(match.records) ? match.records : [];
+        if (records.length === 0) {
+            addEditRecordRow();
+        } else {
+            records.forEach(rec => addEditRecordRow(rec));
+        }
+
+        document.getElementById('editMatchModal').style.display = 'flex';
+    };
+
+    window.closeEditMatchModal = function() {
+        playClickSound();
+        editingMatchIndex = null;
+        document.getElementById('editMatchModal').style.display = 'none';
+    };
+
+    window.addEditRecordRow = function(record = { player: '', qCorrect: 1, points: 10 }) {
+        const container = document.getElementById('editMatchRecordsContainer');
+        const row = document.createElement('div');
+        row.className = 'edit-record-row';
+
+        const playerOptions = window.schoolRoster.map(p =>
+            `<option value="${p}" ${record.player === p ? 'selected' : ''}>${p}</option>`
+        ).join('');
+
+        row.innerHTML = `
+            <select class="edit-rec-player">
+                <option value="">Select Player...</option>
+                ${playerOptions}
+            </select>
+            <input type="number" class="edit-rec-q" min="0" value="${record.qCorrect ?? 1}" placeholder="Q Correct">
+            <input type="number" class="edit-rec-pts" step="5" value="${record.points ?? 0}" placeholder="Points">
+            <button type="button" class="danger" style="padding: 8px 12px;" onclick="this.parentElement.remove()">✕</button>
+        `;
+        container.appendChild(row);
+    };
+
+    window.saveEditedMatch = function() {
+        playClickSound();
+        if (editingMatchIndex === null) return;
+
+        const matches = getSavedMatches();
+        if (!matches[editingMatchIndex]) return;
+
+        const updatedRecords = [];
+        document.querySelectorAll('#editMatchRecordsContainer .edit-record-row').forEach(row => {
+            const player = row.querySelector('.edit-rec-player').value.trim();
+            const qCorrect = parseInt(row.querySelector('.edit-rec-q').value, 10);
+            const points = parseInt(row.querySelector('.edit-rec-pts').value, 10);
+
+            if (player) {
+                updatedRecords.push({
+                    player,
+                    qCorrect: isNaN(qCorrect) ? 0 : qCorrect,
+                    points: isNaN(points) ? 0 : points
+                });
+            }
+        });
+
+        matches[editingMatchIndex] = {
+            ...matches[editingMatchIndex],
+            name: document.getElementById('editMatchName').value.trim() || 'Unnamed Match',
+            type: document.getElementById('editMatchType').value,
+            outcome: document.getElementById('editMatchOutcome').value,
+            records: updatedRecords,
+            updatedAt: new Date().toLocaleString()
+        };
+
+        persistMatches(matches);
+        closeEditMatchModal();
+        renderLeaderboards();
+    };
+
+    window.deleteSavedMatch = function(matchIndex) {
+        playClickSound();
+        const matches = getSavedMatches();
+        const match = matches[matchIndex];
+        if (!match) return;
+
+        if (confirm(`Delete "${match.name}" and its recorded responses?`)) {
+            matches.splice(matchIndex, 1);
+            persistMatches(matches);
+            renderLeaderboards();
+        }
+    };
+
+    function renderSavedMatchesHistory(savedMatches) {
+        const listEl = document.getElementById('savedMatchesList');
+        if (!listEl) return;
+
+        if (!savedMatches.length) {
+            listEl.innerHTML = `<p style="color: var(--text-muted); font-size: 14px;">No submitted matches yet. Save a match from the Score Sheet or Photo Scan tab to view and edit it here.</p>`;
+            return;
+        }
+
+        listEl.innerHTML = savedMatches.map((m, idx) => {
+            const records = Array.isArray(m.records) ? m.records : [];
+            const pillsHtml = records.length
+                ? records.map(r => `<span class="response-pill"><strong>${r.player}</strong>: ${r.qCorrect}Q (${r.points} pts)</span>`).join('')
+                : `<span style="color: var(--text-muted); font-size: 12px;">No player tossup responses recorded.</span>`;
+
+            return `
+                <div class="history-card">
+                    <div class="history-header">
+                        <div class="history-meta">
+                            <strong>${m.name || 'Unnamed Match'}</strong>
+                            <span class="pill-badge">${(m.type || 'real').toUpperCase()}</span>
+                            <span class="pill-badge">${(m.outcome || 'win').toUpperCase()}</span>
+                            ${m.submittedAt ? `<span style="color: var(--text-muted); font-size: 12px;">${m.submittedAt}</span>` : ''}
+                        </div>
+                        <div style="display: flex; gap: 8px;">
+                            <button type="button" class="primary" style="padding: 6px 14px; font-size: 12px;" onclick="openEditMatchModal(${idx})">Edit</button>
+                            <button type="button" class="danger" style="padding: 6px 12px; font-size: 12px;" onclick="deleteSavedMatch(${idx})">Delete</button>
+                        </div>
+                    </div>
+                    <div class="response-pills">${pillsHtml}</div>
+                </div>
+            `;
+        }).reverse().join('');
     }
 
     window.renderLeaderboards = function() {
@@ -1507,10 +1828,8 @@
         practiceTableBody.innerHTML = '';
         analyticsTableBody.innerHTML = '';
 
-        let savedMatches = [];
-        try {
-            savedMatches = JSON.parse(localStorage.getItem('scholar_bowl_matches') || '[]');
-        } catch(e) { savedMatches = []; }
+        const savedMatches = getSavedMatches();
+        renderSavedMatchesHistory(savedMatches);
 
         const filterVal = document.getElementById('analyticsFilter')?.value || 'all';
 
@@ -1539,27 +1858,31 @@
             let playerMatchQ = {};
 
             (m.records || []).forEach(r => {
-                playersInMatch.add(r.player);
-                playerMatchQ[r.player] = (playerMatchQ[r.player] || 0) + r.qCorrect;
-
-                if (m.type === 'real' && realStats[r.player]) {
-                    realStats[r.player].q += r.qCorrect;
-                    realStats[r.player].points += r.points;
-                } else if (m.type === 'practice' && practiceStats[r.player]) {
-                    practiceStats[r.player].q += r.qCorrect;
-                    practiceStats[r.player].points += r.points;
+                if (!realStats[r.player]) {
+                    realStats[r.player] = { q: 0, points: 0, matches: 0 };
+                    practiceStats[r.player] = { q: 0, points: 0, matches: 0 };
+                    analyticsStats[r.player] = { q: 0, points: 0 };
+                    matchCounts[r.player] = 0;
+                    analyticsMatchCounts[r.player] = 0;
+                    winsMap[r.player] = 0;
+                    lossesMap[r.player] = 0;
+                    maxQPerMatchMap[r.player] = 0;
                 }
 
-                if (filterVal === 'all') {
-                    if (analyticsStats[r.player]) {
-                        analyticsStats[r.player].q += r.qCorrect;
-                        analyticsStats[r.player].points += r.points;
-                    }
-                } else if (m.type === filterVal) {
-                    if (analyticsStats[r.player]) {
-                        analyticsStats[r.player].q += r.qCorrect;
-                        analyticsStats[r.player].points += r.points;
-                    }
+                playersInMatch.add(r.player);
+                playerMatchQ[r.player] = (playerMatchQ[r.player] || 0) + (r.qCorrect || 0);
+
+                if (m.type === 'real') {
+                    realStats[r.player].q += (r.qCorrect || 0);
+                    realStats[r.player].points += (r.points || 0);
+                } else if (m.type === 'practice') {
+                    practiceStats[r.player].q += (r.qCorrect || 0);
+                    practiceStats[r.player].points += (r.points || 0);
+                }
+
+                if (filterVal === 'all' || m.type === filterVal) {
+                    analyticsStats[r.player].q += (r.qCorrect || 0);
+                    analyticsStats[r.player].points += (r.points || 0);
                 }
             });
 
@@ -1570,16 +1893,16 @@
                 }
 
                 if (m.type === 'real') {
-                    if (matchCounts[p] !== undefined) matchCounts[p]++;
-                    if (realStats[p]) realStats[p].matches++;
+                    matchCounts[p]++;
+                    realStats[p].matches++;
                 }
                 
                 if (filterVal === 'all' || m.type === filterVal) {
-                    if (analyticsMatchCounts[p] !== undefined) analyticsMatchCounts[p]++;
+                    analyticsMatchCounts[p]++;
                     if (m.outcome === 'win') {
-                        if (winsMap[p] !== undefined) winsMap[p]++;
+                        winsMap[p]++;
                     } else {
-                        if (lossesMap[p] !== undefined) lossesMap[p]++;
+                        lossesMap[p]++;
                     }
                 }
             });
@@ -1604,13 +1927,14 @@
             practiceTableBody.appendChild(tr);
         });
 
+        const allAnalyticsPlayers = Object.keys(analyticsStats);
         let maxPts = 1;
-        window.schoolRoster.forEach(p => {
+        allAnalyticsPlayers.forEach(p => {
             let pts = analyticsStats[p]?.points || 0;
             if (pts > maxPts) maxPts = pts;
         });
 
-        window.schoolRoster.forEach(p => {
+        allAnalyticsPlayers.forEach(p => {
             let stats = analyticsStats[p] || { q: 0, points: 0 };
             let matches = analyticsMatchCounts[p] || 1;
             let avgPts = (stats.points / matches).toFixed(1);
