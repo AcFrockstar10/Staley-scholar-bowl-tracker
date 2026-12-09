@@ -826,8 +826,9 @@
                 <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 15px;">
                     <div>
                         <h3>Saved Matches & Past Responses</h3>
-                        <p style="color: var(--text-muted); font-size: 13px;">Edit any submitted match or its recorded tossup responses without clearing your history.</p>
+                        <p style="color: var(--text-muted); font-size: 13px;">Edit any submitted match or recalculate past scores to follow the tossup-only rule.</p>
                     </div>
+                    <button type="button" class="secondary" style="padding: 8px 14px; font-size: 12px;" onclick="recalculateAllPastScores()">↻ Recalculate Past Scores (Tossup Only)</button>
                 </div>
                 <div id="savedMatchesList"></div>
             </div>
@@ -986,19 +987,73 @@
     let lastScannedMatchData = null;
     let editingMatchIndex = null;
 
+    function normalizeTossupRecord(rec) {
+        const player = (rec.player || '').trim();
+        const pts = parseInt(rec.points, 10);
+        const safePts = isNaN(pts) ? 0 : pts;
+        const normalizedQ = (safePts === 10 || safePts === 15) ? 1 : 0;
+        return {
+            player,
+            qCorrect: normalizedQ,
+            points: safePts
+        };
+    }
+
+    function normalizeMatchesList(matches, shouldPersist = false) {
+        if (!Array.isArray(matches)) return [];
+        let changed = false;
+        const normalized = matches.map(m => {
+            const rawRecords = Array.isArray(m.records) ? m.records : [];
+            const normRecords = rawRecords.map(r => {
+                const nr = normalizeTossupRecord(r);
+                if (nr.qCorrect !== r.qCorrect || nr.points !== r.points) {
+                    changed = true;
+                }
+                return nr;
+            });
+            return {
+                ...m,
+                records: normRecords
+            };
+        });
+        if (shouldPersist && changed) {
+            localStorage.setItem('scholar_bowl_matches', JSON.stringify(normalized));
+            if (window.syncToCloud) window.syncToCloud('matches', normalized);
+        }
+        return normalized;
+    }
+
     function getSavedMatches() {
         try {
             const parsed = JSON.parse(localStorage.getItem('scholar_bowl_matches') || '[]');
-            return Array.isArray(parsed) ? parsed : [];
+            return normalizeMatchesList(parsed, true);
         } catch (e) {
             return [];
         }
     }
 
     function persistMatches(matches) {
-        localStorage.setItem('scholar_bowl_matches', JSON.stringify(matches));
-        if (window.syncToCloud) window.syncToCloud('matches', matches);
+        const normalized = normalizeMatchesList(matches, false);
+        localStorage.setItem('scholar_bowl_matches', JSON.stringify(normalized));
+        if (window.syncToCloud) window.syncToCloud('matches', normalized);
     }
+
+    window.recalculateAllPastScores = function() {
+        playClickSound();
+        const matches = getSavedMatches();
+        if (!matches.length) {
+            alert("No past matches found to recalculate.");
+            return;
+        }
+        const recalculated = matches.map(m => ({
+            ...m,
+            records: (Array.isArray(m.records) ? m.records : []).map(r => normalizeTossupRecord(r)),
+            recalculatedAt: new Date().toLocaleString()
+        }));
+        persistMatches(recalculated);
+        renderLeaderboards();
+        alert("All past matches have been recalculated to follow the tossup-only player points rule.");
+    };
 
     function getMilestoneBadge(qCount) {
         const milestones = [300, 250, 200, 150, 100, 75, 50, 25];
@@ -1135,7 +1190,7 @@
 
         let savedLineup = [];
         try {
-            savedLineup = JSON.parse(localStorage.getItem('scholar_bowl_lineup')) || ['', '', '', ''];
+            savedLineup = JSON.parse(localStorage.getItem('scholar_bowl_lineup')) || [window.schoolRoster[0]||'', window.schoolRoster[1]||'', window.schoolRoster[2]||'', window.schoolRoster[3]||''];
         } catch(e) { savedLineup = ['', '', '', '']; }
 
         let html = '';
@@ -1516,11 +1571,11 @@
                             if (verifiedName) {
                                 const qCorrect = parseInt(stat.qCorrect ?? stat.correct ?? 0, 10) || 0;
                                 const rawPts = parseInt(stat.points ?? 0, 10) || 0;
-                                verifiedStats.push({
+                                verifiedStats.push(normalizeTossupRecord({
                                     player: verifiedName,
                                     qCorrect,
                                     points: rawPts
-                                });
+                                }));
                             }
                         });
 
@@ -1640,11 +1695,11 @@
                 if (!isNaN(qVal)) {
                     t1Total += qVal;
                     if (t1Player !== 'N/A') {
-                        matchRecords.push({
+                        matchRecords.push(normalizeTossupRecord({
                             player: t1Player,
                             qCorrect: (qVal === 10 || qVal === 15) ? 1 : 0,
-                            points: qVal // Tossup points only (no bonuses)
-                        });
+                            points: qVal
+                        }));
                     }
                 }
             }
@@ -1660,11 +1715,11 @@
                 if (!isNaN(q2Val)) {
                     t2Total += q2Val;
                     if (matchType === 'practice' && t2Player !== 'N/A') {
-                        matchRecords.push({
+                        matchRecords.push(normalizeTossupRecord({
                             player: t2Player,
                             qCorrect: (q2Val === 10 || q2Val === 15) ? 1 : 0,
-                            points: q2Val // Tossup points only (no bonuses)
-                        });
+                            points: q2Val
+                        }));
                     }
                 }
             }
@@ -1775,11 +1830,11 @@
             const points = parseInt(row.querySelector('.edit-rec-pts').value, 10);
 
             if (player) {
-                updatedRecords.push({
+                updatedRecords.push(normalizeTossupRecord({
                     player,
                     qCorrect: isNaN(qCorrect) ? 0 : qCorrect,
                     points: isNaN(points) ? 0 : points
-                });
+                }));
             }
         });
 
@@ -1885,31 +1940,34 @@
             let playerMatchQ = {};
 
             (m.records || []).forEach(r => {
-                if (!realStats[r.player]) {
-                    realStats[r.player] = { q: 0, points: 0, matches: 0 };
-                    practiceStats[r.player] = { q: 0, points: 0, matches: 0 };
-                    analyticsStats[r.player] = { q: 0, points: 0 };
-                    matchCounts[r.player] = 0;
-                    analyticsMatchCounts[r.player] = 0;
-                    winsMap[r.player] = 0;
-                    lossesMap[r.player] = 0;
-                    maxQPerMatchMap[r.player] = 0;
+                const norm = normalizeTossupRecord(r);
+                if (!norm.player) return;
+
+                if (!realStats[norm.player]) {
+                    realStats[norm.player] = { q: 0, points: 0, matches: 0 };
+                    practiceStats[norm.player] = { q: 0, points: 0, matches: 0 };
+                    analyticsStats[norm.player] = { q: 0, points: 0 };
+                    matchCounts[norm.player] = 0;
+                    analyticsMatchCounts[norm.player] = 0;
+                    winsMap[norm.player] = 0;
+                    lossesMap[norm.player] = 0;
+                    maxQPerMatchMap[norm.player] = 0;
                 }
 
-                playersInMatch.add(r.player);
-                playerMatchQ[r.player] = (playerMatchQ[r.player] || 0) + (r.qCorrect || 0);
+                playersInMatch.add(norm.player);
+                playerMatchQ[norm.player] = (playerMatchQ[norm.player] || 0) + norm.qCorrect;
 
                 if (m.type === 'real') {
-                    realStats[r.player].q += (r.qCorrect || 0);
-                    realStats[r.player].points += (r.points || 0);
+                    realStats[norm.player].q += norm.qCorrect;
+                    realStats[norm.player].points += norm.points;
                 } else if (m.type === 'practice') {
-                    practiceStats[r.player].q += (r.qCorrect || 0);
-                    practiceStats[r.player].points += (r.points || 0);
+                    practiceStats[norm.player].q += norm.qCorrect;
+                    practiceStats[norm.player].points += norm.points;
                 }
 
                 if (filterVal === 'all' || m.type === filterVal) {
-                    analyticsStats[r.player].q += (r.qCorrect || 0);
-                    analyticsStats[r.player].points += (r.points || 0);
+                    analyticsStats[norm.player].q += norm.qCorrect;
+                    analyticsStats[norm.player].points += norm.points;
                 }
             });
 
