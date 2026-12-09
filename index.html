@@ -649,6 +649,25 @@
             margin-bottom: 10px;
         }
 
+        .participant-checkbox-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(135px, 1fr));
+            gap: 8px;
+            margin-bottom: 18px;
+            background: var(--bg-color);
+            padding: 12px;
+            border-radius: 10px;
+            border: 1px solid var(--border);
+        }
+
+        .participant-checkbox-item {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 13px;
+            font-weight: 600;
+        }
+
         @media(max-width: 600px) {
             .edit-record-row {
                 grid-template-columns: 1fr 1fr;
@@ -783,9 +802,9 @@
                     </table>
                 </div>
                 <div>
-                    <h3>Practice Matches (Tossup Pts)</h3>
+                    <h3>Practice Matches (Attended / Tossup Pts)</h3>
                     <table class="lb-table" id="practiceLbTable">
-                        <thead><tr><th>Rank</th><th>Player</th><th>Q</th><th>Tossup Pts</th></tr></thead>
+                        <thead><tr><th>Rank</th><th>Player</th><th>Matches</th><th>Q</th><th>Tossup Pts</th></tr></thead>
                         <tbody></tbody>
                     </table>
                 </div>
@@ -826,7 +845,7 @@
                 <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 15px;">
                     <div>
                         <h3>Saved Matches & Past Responses</h3>
-                        <p style="color: var(--text-muted); font-size: 13px;">Edit any submitted match or recalculate past scores to follow the tossup-only rule.</p>
+                        <p style="color: var(--text-muted); font-size: 13px;">Edit any submitted match, adjust participating roster players, or recalculate past scores to follow the tossup-only rule.</p>
                     </div>
                     <button type="button" class="secondary" style="padding: 8px 14px; font-size: 12px;" onclick="recalculateAllPastScores()">↻ Recalculate Past Scores (Tossup Only)</button>
                 </div>
@@ -857,7 +876,7 @@
 <div id="editMatchModal" class="modal-backdrop">
     <div class="card modal-card">
         <h3>Edit Submitted Match</h3>
-        <p style="color: var(--text-muted); font-size: 13px; margin-top: 4px; margin-bottom: 16px;">Update match details or individual player tossups and tossup points (bonuses are excluded from player points).</p>
+        <p style="color: var(--text-muted); font-size: 13px; margin-top: 4px; margin-bottom: 16px;">Update match details, players who played in the match, or individual player tossups and tossup points.</p>
 
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 18px;">
             <div class="lineup-item">
@@ -879,6 +898,9 @@
                 </select>
             </div>
         </div>
+
+        <h4 style="margin-bottom: 8px;">Players Who Played in Match</h4>
+        <div id="editMatchParticipantsContainer" class="participant-checkbox-grid"></div>
 
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
             <h4>Recorded Player Tossup Responses</h4>
@@ -999,6 +1021,37 @@
         };
     }
 
+    function getMatchParticipants(match) {
+        const set = new Set();
+        if (Array.isArray(match.participants)) {
+            match.participants.forEach(p => {
+                if (p && p !== 'N/A') set.add(p.trim());
+            });
+        }
+        if (Array.isArray(match.lineup)) {
+            match.lineup.forEach(p => {
+                if (p && p !== 'N/A') set.add(p.trim());
+            });
+        }
+        if (Array.isArray(match.swaps)) {
+            match.swaps.forEach(s => {
+                if (s && s.playerOut && s.playerOut !== 'N/A') set.add(s.playerOut.trim());
+                if (s && s.playerIn && s.playerIn !== 'N/A') set.add(s.playerIn.trim());
+            });
+        }
+        if (Array.isArray(match.records)) {
+            match.records.forEach(r => {
+                if (r && r.player && r.player !== 'N/A') set.add(r.player.trim());
+            });
+        }
+        if (set.size === 0 && match.type === 'practice') {
+            window.schoolRoster.forEach(p => {
+                if (p && p !== 'N/A') set.add(p.trim());
+            });
+        }
+        return Array.from(set);
+    }
+
     function normalizeMatchesList(matches, shouldPersist = false) {
         if (!Array.isArray(matches)) return [];
         let changed = false;
@@ -1011,9 +1064,14 @@
                 }
                 return nr;
             });
+            const participants = getMatchParticipants({ ...m, records: normRecords });
+            if (!Array.isArray(m.participants) || JSON.stringify(m.participants) !== JSON.stringify(participants)) {
+                changed = true;
+            }
             return {
                 ...m,
-                records: normRecords
+                records: normRecords,
+                participants
             };
         });
         if (shouldPersist && changed) {
@@ -1045,14 +1103,18 @@
             alert("No past matches found to recalculate.");
             return;
         }
-        const recalculated = matches.map(m => ({
-            ...m,
-            records: (Array.isArray(m.records) ? m.records : []).map(r => normalizeTossupRecord(r)),
-            recalculatedAt: new Date().toLocaleString()
-        }));
+        const recalculated = matches.map(m => {
+            const normRecords = (Array.isArray(m.records) ? m.records : []).map(r => normalizeTossupRecord(r));
+            return {
+                ...m,
+                records: normRecords,
+                participants: getMatchParticipants({ ...m, records: normRecords }),
+                recalculatedAt: new Date().toLocaleString()
+            };
+        });
         persistMatches(recalculated);
         renderLeaderboards();
-        alert("All past matches have been recalculated to follow the tossup-only player points rule.");
+        alert("All past matches have been recalculated to follow the tossup-only player points and roster participation rules.");
     };
 
     function getMilestoneBadge(qCount) {
@@ -1067,7 +1129,8 @@
 
     function getAchievementBadges(qCount, totalPts, matchesPlayed, maxQInSingleMatch) {
         let badges = '';
-        if (qCount >= 10 && (qCount / (matchesPlayed * 20)) >= 0.7) {
+        const safeMatches = Math.max(1, matchesPlayed);
+        if (qCount >= 10 && (qCount / (safeMatches * 20)) >= 0.7) {
             badges += `<span class="achievement-badge" title="Sharpshooter: 70%+ accuracy">🎯 Sharpshooter</span>`;
         }
         if (maxQInSingleMatch >= 3) {
@@ -1190,7 +1253,7 @@
 
         let savedLineup = [];
         try {
-            savedLineup = JSON.parse(localStorage.getItem('scholar_bowl_lineup')) || [window.schoolRoster[0]||'', window.schoolRoster[1]||'', window.schoolRoster[2]||'', window.schoolRoster[3]||''];
+            savedLineup = JSON.parse(localStorage.getItem('scholar_bowl_lineup')) || ['', '', '', ''];
         } catch(e) { savedLineup = ['', '', '', '']; }
 
         let html = '';
@@ -1589,7 +1652,8 @@
                             name: data.data.matchName || "Scanned Match",
                             type: "real",
                             outcome: matchOutcome,
-                            records: verifiedStats
+                            records: verifiedStats,
+                            participants: verifiedStats.map(s => s.player)
                         };
 
                         let playerRows = '';
@@ -1648,6 +1712,7 @@
             submittedAt: new Date().toLocaleString(),
             type: selectedType
         };
+        entryToSave.participants = getMatchParticipants(entryToSave);
 
         const savedMatches = getSavedMatches();
         savedMatches.push(entryToSave);
@@ -1686,9 +1751,38 @@
         let matchRecords = [];
         let t1Total = 0;
         let t2Total = 0;
+        const participantsSet = new Set();
+
+        let savedLineup = [];
+        try {
+            savedLineup = JSON.parse(localStorage.getItem('scholar_bowl_lineup')) || [];
+        } catch(e) { savedLineup = []; }
+
+        let savedSwaps = [];
+        try {
+            savedSwaps = JSON.parse(localStorage.getItem('scholar_bowl_swaps')) || [];
+        } catch(e) { savedSwaps = []; }
+
+        if (matchType === 'real') {
+            savedLineup.forEach(p => {
+                if (p && p !== 'N/A') participantsSet.add(p.trim());
+            });
+            savedSwaps.forEach(s => {
+                if (s && s.playerOut && s.playerOut !== 'N/A') participantsSet.add(s.playerOut.trim());
+                if (s && s.playerIn && s.playerIn !== 'N/A') participantsSet.add(s.playerIn.trim());
+            });
+        } else {
+            window.schoolRoster.forEach(p => {
+                if (p && p !== 'N/A') participantsSet.add(p.trim());
+            });
+        }
 
         rows.forEach(tr => {
             const t1Player = tr.querySelector('.t1-player').value;
+            if (t1Player && t1Player !== 'N/A') {
+                participantsSet.add(t1Player.trim());
+            }
+
             const t1Q = tr.querySelector('.t1-q').value;
             if (t1Q) {
                 const qVal = parseInt(t1Q, 10);
@@ -1709,6 +1803,10 @@
             });
 
             const t2Player = tr.querySelector('.t2-player').value;
+            if (matchType === 'practice' && t2Player && t2Player !== 'N/A') {
+                participantsSet.add(t2Player.trim());
+            }
+
             const t2Q = tr.querySelector('.t2-q').value;
             if (t2Q) {
                 const q2Val = parseInt(t2Q, 10);
@@ -1741,6 +1839,7 @@
             name: matchName,
             type: matchType,
             outcome: matchOutcome,
+            participants: Array.from(participantsSet),
             records: matchRecords
         });
         persistMatches(savedMatches);
@@ -1776,6 +1875,19 @@
         document.getElementById('editMatchType').value = match.type || 'real';
         document.getElementById('editMatchOutcome').value = match.outcome || 'win';
 
+        const activeParticipants = new Set(getMatchParticipants(match));
+        const rosterUnion = Array.from(new Set([...window.schoolRoster, ...activeParticipants]));
+        const pContainer = document.getElementById('editMatchParticipantsContainer');
+        pContainer.innerHTML = rosterUnion.map(p => {
+            const checked = activeParticipants.has(p) ? 'checked' : '';
+            return `
+                <label class="participant-checkbox-item">
+                    <input type="checkbox" class="edit-participant-cb" value="${p}" ${checked}>
+                    <span>${p}</span>
+                </label>
+            `;
+        }).join('');
+
         const container = document.getElementById('editMatchRecordsContainer');
         container.innerHTML = '';
 
@@ -1800,7 +1912,8 @@
         const row = document.createElement('div');
         row.className = 'edit-record-row';
 
-        const playerOptions = window.schoolRoster.map(p =>
+        const optionsList = Array.from(new Set([...window.schoolRoster, ...(record.player ? [record.player] : [])]));
+        const playerOptions = optionsList.map(p =>
             `<option value="${p}" ${record.player === p ? 'selected' : ''}>${p}</option>`
         ).join('');
 
@@ -1823,6 +1936,11 @@
         const matches = getSavedMatches();
         if (!matches[editingMatchIndex]) return;
 
+        const participantsSet = new Set();
+        document.querySelectorAll('#editMatchParticipantsContainer .edit-participant-cb:checked').forEach(cb => {
+            if (cb.value) participantsSet.add(cb.value.trim());
+        });
+
         const updatedRecords = [];
         document.querySelectorAll('#editMatchRecordsContainer .edit-record-row').forEach(row => {
             const player = row.querySelector('.edit-rec-player').value.trim();
@@ -1830,6 +1948,7 @@
             const points = parseInt(row.querySelector('.edit-rec-pts').value, 10);
 
             if (player) {
+                participantsSet.add(player);
                 updatedRecords.push(normalizeTossupRecord({
                     player,
                     qCorrect: isNaN(qCorrect) ? 0 : qCorrect,
@@ -1843,6 +1962,7 @@
             name: document.getElementById('editMatchName').value.trim() || 'Unnamed Match',
             type: document.getElementById('editMatchType').value,
             outcome: document.getElementById('editMatchOutcome').value,
+            participants: Array.from(participantsSet),
             records: updatedRecords,
             updatedAt: new Date().toLocaleString()
         };
@@ -1876,9 +1996,14 @@
 
         listEl.innerHTML = savedMatches.map((m, idx) => {
             const records = Array.isArray(m.records) ? m.records : [];
+            const participants = getMatchParticipants(m);
             const pillsHtml = records.length
                 ? records.map(r => `<span class="response-pill"><strong>${r.player}</strong>: ${r.qCorrect}Q (${r.points} tossup pts)</span>`).join('')
                 : `<span style="color: var(--text-muted); font-size: 12px;">No player tossup responses recorded.</span>`;
+
+            const participantsText = participants.length
+                ? `<div style="color: var(--text-muted); font-size: 12px; margin-bottom: 6px;"><strong>Played:</strong> ${participants.join(', ')}</div>`
+                : '';
 
             return `
                 <div class="history-card">
@@ -1894,6 +2019,7 @@
                             <button type="button" class="danger" style="padding: 6px 12px; font-size: 12px;" onclick="deleteSavedMatch(${idx})">Delete</button>
                         </div>
                     </div>
+                    ${participantsText}
                     <div class="response-pills">${pillsHtml}</div>
                 </div>
             `;
@@ -1924,37 +2050,32 @@
         let lossesMap = {};
         let maxQPerMatchMap = {};
 
-        window.schoolRoster.forEach(p => {
-            realStats[p] = { q: 0, points: 0, matches: 0 };
-            practiceStats[p] = { q: 0, points: 0, matches: 0 };
-            analyticsStats[p] = { q: 0, points: 0 };
-            matchCounts[p] = 0;
-            analyticsMatchCounts[p] = 0;
-            winsMap[p] = 0;
-            lossesMap[p] = 0;
-            maxQPerMatchMap[p] = 0;
-        });
+        function ensurePlayerEntry(p) {
+            if (!p || p === 'N/A') return;
+            if (!realStats[p]) {
+                realStats[p] = { q: 0, points: 0, matches: 0 };
+                practiceStats[p] = { q: 0, points: 0, matches: 0 };
+                analyticsStats[p] = { q: 0, points: 0 };
+                matchCounts[p] = 0;
+                analyticsMatchCounts[p] = 0;
+                winsMap[p] = 0;
+                lossesMap[p] = 0;
+                maxQPerMatchMap[p] = 0;
+            }
+        }
+
+        window.schoolRoster.forEach(p => ensurePlayerEntry(p));
 
         savedMatches.forEach(m => {
-            let playersInMatch = new Set();
-            let playerMatchQ = {};
+            const matchParticipants = getMatchParticipants(m);
+            matchParticipants.forEach(p => ensurePlayerEntry(p));
 
+            let playerMatchQ = {};
             (m.records || []).forEach(r => {
                 const norm = normalizeTossupRecord(r);
-                if (!norm.player) return;
+                if (!norm.player || norm.player === 'N/A') return;
+                ensurePlayerEntry(norm.player);
 
-                if (!realStats[norm.player]) {
-                    realStats[norm.player] = { q: 0, points: 0, matches: 0 };
-                    practiceStats[norm.player] = { q: 0, points: 0, matches: 0 };
-                    analyticsStats[norm.player] = { q: 0, points: 0 };
-                    matchCounts[norm.player] = 0;
-                    analyticsMatchCounts[norm.player] = 0;
-                    winsMap[norm.player] = 0;
-                    lossesMap[norm.player] = 0;
-                    maxQPerMatchMap[norm.player] = 0;
-                }
-
-                playersInMatch.add(norm.player);
                 playerMatchQ[norm.player] = (playerMatchQ[norm.player] || 0) + norm.qCorrect;
 
                 if (m.type === 'real') {
@@ -1971,7 +2092,7 @@
                 }
             });
 
-            playersInMatch.forEach(p => {
+            matchParticipants.forEach(p => {
                 let matchQCount = playerMatchQ[p] || 0;
                 if (matchQCount > (maxQPerMatchMap[p] || 0)) {
                     maxQPerMatchMap[p] = matchQCount;
@@ -1980,6 +2101,8 @@
                 if (m.type === 'real') {
                     matchCounts[p]++;
                     realStats[p].matches++;
+                } else if (m.type === 'practice') {
+                    practiceStats[p].matches++;
                 }
                 
                 if (filterVal === 'all' || m.type === filterVal) {
@@ -1997,7 +2120,7 @@
         realArr.forEach((item, index) => {
             let mvpTag = (index === 0 && item.points > 0) ? '<span class="mvp-badge">MVP</span>' : '';
             let milestoneTag = getMilestoneBadge(item.q);
-            let achievementTags = getAchievementBadges(item.q, item.points, matchCounts[item.player] || 1, maxQPerMatchMap[item.player] || 0);
+            let achievementTags = getAchievementBadges(item.q, item.points, item.matches, maxQPerMatchMap[item.player] || 0);
             let tr = document.createElement('tr');
             tr.innerHTML = `<td>${index + 1}</td><td>${item.player} ${mvpTag} ${milestoneTag} ${achievementTags}</td><td><strong>${item.matches}</strong></td><td>${item.q}</td><td>${item.points}</td>`;
             realTableBody.appendChild(tr);
@@ -2006,9 +2129,9 @@
         let practiceArr = Object.keys(practiceStats).map(p => ({ player: p, ...practiceStats[p] })).sort((a, b) => b.points - a.points);
         practiceArr.forEach((item, index) => {
             let milestoneTag = getMilestoneBadge(item.q);
-            let achievementTags = getAchievementBadges(item.q, item.points, matchCounts[item.player] || 1, maxQPerMatchMap[item.player] || 0);
+            let achievementTags = getAchievementBadges(item.q, item.points, item.matches, maxQPerMatchMap[item.player] || 0);
             let tr = document.createElement('tr');
-            tr.innerHTML = `<td>${index + 1}</td><td>${item.player} ${milestoneTag} ${achievementTags}</td><td>${item.q}</td><td>${item.points}</td>`;
+            tr.innerHTML = `<td>${index + 1}</td><td>${item.player} ${milestoneTag} ${achievementTags}</td><td><strong>${item.matches}</strong></td><td>${item.q}</td><td>${item.points}</td>`;
             practiceTableBody.appendChild(tr);
         });
 
@@ -2021,24 +2144,24 @@
 
         allAnalyticsPlayers.forEach(p => {
             let stats = analyticsStats[p] || { q: 0, points: 0 };
-            let matches = analyticsMatchCounts[p] || 1;
-            let avgPts = (stats.points / matches).toFixed(1);
+            let matchesPlayed = analyticsMatchCounts[p] || 0;
+            let avgPts = matchesPlayed > 0 ? (stats.points / matchesPlayed).toFixed(1) : '0.0';
             let totalQ = stats.q;
             
-            let totalQuestionsHeard = matches * 20; 
+            let totalQuestionsHeard = matchesPlayed * 20; 
             let accuracy = totalQuestionsHeard > 0 ? ((totalQ / totalQuestionsHeard) * 100).toFixed(1) : '0.0';
 
             let wins = winsMap[p] || 0;
             let losses = lossesMap[p] || 0;
             let barWidth = Math.min(100, Math.max(0, Math.round((stats.points / maxPts) * 100)));
             let milestoneTag = getMilestoneBadge(totalQ);
-            let achievementTags = getAchievementBadges(totalQ, stats.points, matches, maxQPerMatchMap[p] || 0);
+            let achievementTags = getAchievementBadges(totalQ, stats.points, matchesPlayed, maxQPerMatchMap[p] || 0);
 
             let tr = document.createElement('tr');
             tr.innerHTML = `
                 <td><strong>${p}</strong> ${milestoneTag} ${achievementTags}</td>
                 <td><span style="color: var(--accent); font-weight: bold;">${wins}-${losses}</span></td>
-                <td><strong>${analyticsMatchCounts[p] || 0}</strong></td>
+                <td><strong>${matchesPlayed}</strong></td>
                 <td>${totalQ}</td>
                 <td>${accuracy}%</td>
                 <td>
