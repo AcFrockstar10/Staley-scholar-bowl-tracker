@@ -845,9 +845,9 @@
                 <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 15px;">
                     <div>
                         <h3>Saved Matches & Past Responses</h3>
-                        <p style="color: var(--text-muted); font-size: 13px;">Edit any submitted match, adjust participating roster players, or recalculate past scores to follow the tossup-only rule.</p>
+                        <p style="color: var(--text-muted); font-size: 13px;">Edit any submitted match, adjust participating roster players, or sync & recalculate past scores to follow the tossup-only rule.</p>
                     </div>
-                    <button type="button" class="secondary" style="padding: 8px 14px; font-size: 12px;" onclick="recalculateAllPastScores()">↻ Recalculate Past Scores (Tossup Only)</button>
+                    <button type="button" class="primary" style="padding: 8px 14px; font-size: 12px;" onclick="syncAndRecalculateOldScores()">↻ Sync & Recalculate Old Scores</button>
                 </div>
                 <div id="savedMatchesList"></div>
             </div>
@@ -947,7 +947,7 @@
     window.syncToCloud = function(path, data) {
         if (isSyncingFromCloud) return;
         updateSyncStatus("☁️ Syncing...");
-        set(ref(db, 'scholarBowl/' + path), data)
+        return set(ref(db, 'scholarBowl/' + path), data)
             .then(() => updateSyncStatus("☁️ Cloud Synced"))
             .catch((err) => {
                 console.error("Firebase Sync Error:", err);
@@ -962,12 +962,15 @@
 
         isSyncingFromCloud = true;
 
-        if (cloudData.roster) {
+        if (Array.isArray(cloudData.roster)) {
             window.schoolRoster = cloudData.roster;
             localStorage.setItem('scholar_bowl_roster', JSON.stringify(cloudData.roster));
         }
         if (cloudData.matches !== undefined) {
-            localStorage.setItem('scholar_bowl_matches', JSON.stringify(cloudData.matches));
+            const normalizedCloudMatches = typeof window.normalizeMatchesList === 'function'
+                ? window.normalizeMatchesList(cloudData.matches, false)
+                : (Array.isArray(cloudData.matches) ? cloudData.matches : []);
+            localStorage.setItem('scholar_bowl_matches', JSON.stringify(normalizedCloudMatches));
         }
         if (cloudData.currentSheet !== undefined) {
             localStorage.setItem('scholar_bowl_current_sheet', JSON.stringify(cloudData.currentSheet));
@@ -990,9 +993,7 @@
 
         window.buildStartingLineupUI();
         window.buildScoreSheet();
-        if (document.getElementById('tab-leaderboards').classList.contains('active')) {
-            window.renderLeaderboards();
-        }
+        window.renderLeaderboards();
 
         isSyncingFromCloud = false;
     }, (error) => {
@@ -1052,7 +1053,7 @@
         return Array.from(set);
     }
 
-    function normalizeMatchesList(matches, shouldPersist = false) {
+    window.normalizeMatchesList = function(matches, shouldPersist = false) {
         if (!Array.isArray(matches)) return [];
         let changed = false;
         const normalized = matches.map(m => {
@@ -1079,30 +1080,26 @@
             if (window.syncToCloud) window.syncToCloud('matches', normalized);
         }
         return normalized;
-    }
+    };
 
     function getSavedMatches() {
         try {
             const parsed = JSON.parse(localStorage.getItem('scholar_bowl_matches') || '[]');
-            return normalizeMatchesList(parsed, true);
+            return window.normalizeMatchesList(parsed, true);
         } catch (e) {
             return [];
         }
     }
 
     function persistMatches(matches) {
-        const normalized = normalizeMatchesList(matches, false);
+        const normalized = window.normalizeMatchesList(matches, false);
         localStorage.setItem('scholar_bowl_matches', JSON.stringify(normalized));
         if (window.syncToCloud) window.syncToCloud('matches', normalized);
     }
 
-    window.recalculateAllPastScores = function() {
+    window.syncAndRecalculateOldScores = function() {
         playClickSound();
         const matches = getSavedMatches();
-        if (!matches.length) {
-            alert("No past matches found to recalculate.");
-            return;
-        }
         const recalculated = matches.map(m => {
             const normRecords = (Array.isArray(m.records) ? m.records : []).map(r => normalizeTossupRecord(r));
             return {
@@ -1112,9 +1109,16 @@
                 recalculatedAt: new Date().toLocaleString()
             };
         });
-        persistMatches(recalculated);
+        localStorage.setItem('scholar_bowl_matches', JSON.stringify(recalculated));
+        localStorage.setItem('scholar_bowl_roster', JSON.stringify(window.schoolRoster));
+        if (window.syncToCloud) {
+            window.syncToCloud('matches', recalculated);
+            window.syncToCloud('roster', window.schoolRoster);
+        }
         renderLeaderboards();
-        alert("All past matches have been recalculated to follow the tossup-only player points and roster participation rules.");
+        alert(recalculated.length
+            ? "Synced and recalculated all saved matches to follow the tossup-only player points and roster participation rules."
+            : "Synced roster and leaderboard settings (0 saved matches found).");
     };
 
     function getMilestoneBadge(qCount) {
@@ -1166,8 +1170,10 @@
             document.documentElement.setAttribute('data-theme', 'dark');
             document.getElementById('darkModeBtn').innerText = '☀️ Light Mode';
         }
+        getSavedMatches();
         buildStartingLineupUI();
         buildScoreSheet();
+        renderLeaderboards();
     });
 
     function toggleDarkMode() {
@@ -1212,6 +1218,7 @@
         if (window.syncToCloud) window.syncToCloud('roster', window.schoolRoster);
         buildStartingLineupUI();
         buildScoreSheet();
+        renderLeaderboards();
     }
 
     function renderRosterTags() {
