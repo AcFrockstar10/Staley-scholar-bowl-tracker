@@ -618,6 +618,29 @@
             border: 1px solid var(--border);
         }
 
+        .submission-log-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 12px;
+            padding: 12px 16px;
+            background: var(--bg-color);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            margin-bottom: 10px;
+            font-size: 13px;
+        }
+
+        .submission-time {
+            font-weight: 700;
+            color: var(--primary);
+        }
+
+        [data-theme="dark"] .submission-time {
+            color: var(--accent);
+        }
+
         .modal-backdrop {
             display: none;
             position: fixed;
@@ -838,6 +861,23 @@
                         <tbody></tbody>
                     </table>
                 </div>
+            </div>
+
+            <!-- Submission Log & Timestamps Section -->
+            <div style="margin-top: 40px;">
+                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 15px;">
+                    <div>
+                        <h3>Submission Log & Timestamps</h3>
+                        <p style="color: var(--text-muted); font-size: 13px;">See when match data, photo scans, edits, and score recalculations were submitted.</p>
+                    </div>
+                    <select id="submissionLogFilter" onchange="renderSubmissionLog()" style="padding: 8px 14px; border-radius: 8px; border: 1px solid var(--border);">
+                        <option value="all">All Submissions</option>
+                        <option value="real">Real Matches</option>
+                        <option value="practice">Practice Matches</option>
+                        <option value="edited">Edited / Recalculated</option>
+                    </select>
+                </div>
+                <div id="submissionLogList"></div>
             </div>
 
             <!-- Submitted Matches & Past Responses -->
@@ -1066,11 +1106,13 @@
                 return nr;
             });
             const participants = getMatchParticipants({ ...m, records: normRecords });
-            if (!Array.isArray(m.participants) || JSON.stringify(m.participants) !== JSON.stringify(participants)) {
+            const submittedAt = m.submittedAt || new Date().toLocaleString();
+            if (!m.submittedAt || !Array.isArray(m.participants) || JSON.stringify(m.participants) !== JSON.stringify(participants)) {
                 changed = true;
             }
             return {
                 ...m,
+                submittedAt,
                 records: normRecords,
                 participants
             };
@@ -1099,14 +1141,16 @@
 
     window.syncAndRecalculateOldScores = function() {
         playClickSound();
+        const nowStamp = new Date().toLocaleString();
         const matches = getSavedMatches();
         const recalculated = matches.map(m => {
             const normRecords = (Array.isArray(m.records) ? m.records : []).map(r => normalizeTossupRecord(r));
             return {
                 ...m,
+                submittedAt: m.submittedAt || nowStamp,
                 records: normRecords,
                 participants: getMatchParticipants({ ...m, records: normRecords }),
-                recalculatedAt: new Date().toLocaleString()
+                recalculatedAt: nowStamp
             };
         });
         localStorage.setItem('scholar_bowl_matches', JSON.stringify(recalculated));
@@ -1656,6 +1700,7 @@
                         lastScannedMatchData = {
                             id: Date.now().toString(),
                             submittedAt: new Date().toLocaleString(),
+                            source: "Photo Scan",
                             name: data.data.matchName || "Scanned Match",
                             type: "real",
                             outcome: matchOutcome,
@@ -1717,6 +1762,7 @@
             ...JSON.parse(JSON.stringify(lastScannedMatchData)),
             id: Date.now().toString(),
             submittedAt: new Date().toLocaleString(),
+            source: "Photo Scan",
             type: selectedType
         };
         entryToSave.participants = getMatchParticipants(entryToSave);
@@ -1843,6 +1889,7 @@
         savedMatches.push({
             id: Date.now().toString(),
             submittedAt: new Date().toLocaleString(),
+            source: "Score Sheet",
             name: matchName,
             type: matchType,
             outcome: matchOutcome,
@@ -1992,6 +2039,51 @@
         }
     };
 
+    window.renderSubmissionLog = function() {
+        const logEl = document.getElementById('submissionLogList');
+        if (!logEl) return;
+
+        const matches = getSavedMatches();
+        const filterVal = document.getElementById('submissionLogFilter')?.value || 'all';
+
+        const entries = matches
+            .map((m, idx) => ({ match: m, index: idx }))
+            .filter(({ match }) => {
+                if (filterVal === 'real') return (match.type || 'real') === 'real';
+                if (filterVal === 'practice') return match.type === 'practice';
+                if (filterVal === 'edited') return Boolean(match.updatedAt || match.recalculatedAt);
+                return true;
+            })
+            .reverse();
+
+        if (!entries.length) {
+            logEl.innerHTML = `<p style="color: var(--text-muted); font-size: 14px;">No submission timestamps match the selected filter.</p>`;
+            return;
+        }
+
+        logEl.innerHTML = entries.map(({ match, index }) => {
+            const sourceLabel = match.source || 'Score Sheet';
+            const playersCount = getMatchParticipants(match).length;
+            const statusNote = match.updatedAt
+                ? ` · Edited ${match.updatedAt}`
+                : (match.recalculatedAt ? ` · Recalculated ${match.recalculatedAt}` : '');
+
+            return `
+                <div class="submission-log-item">
+                    <div class="history-meta">
+                        <span class="submission-time">🕒 Submitted: ${match.submittedAt || 'Unknown time'}</span>
+                        <strong>${match.name || 'Unnamed Match'}</strong>
+                        <span class="pill-badge">${sourceLabel}</span>
+                        <span class="pill-badge">${(match.type || 'real').toUpperCase()}</span>
+                        <span class="pill-badge">${(match.outcome || 'win').toUpperCase()}</span>
+                        <span style="color: var(--text-muted); font-size: 12px;">${playersCount} players${statusNote}</span>
+                    </div>
+                    <button type="button" class="secondary" style="padding: 5px 12px; font-size: 12px;" onclick="openEditMatchModal(${index})">View / Edit</button>
+                </div>
+            `;
+        }).join('');
+    };
+
     function renderSavedMatchesHistory(savedMatches) {
         const listEl = document.getElementById('savedMatchesList');
         if (!listEl) return;
@@ -2012,6 +2104,12 @@
                 ? `<div style="color: var(--text-muted); font-size: 12px; margin-bottom: 6px;"><strong>Played:</strong> ${participants.join(', ')}</div>`
                 : '';
 
+            const timeDetails = [
+                m.submittedAt ? `Submitted: ${m.submittedAt}` : '',
+                m.updatedAt ? `Edited: ${m.updatedAt}` : '',
+                m.recalculatedAt ? `Recalculated: ${m.recalculatedAt}` : ''
+            ].filter(Boolean).join(' · ');
+
             return `
                 <div class="history-card">
                     <div class="history-header">
@@ -2019,7 +2117,7 @@
                             <strong>${m.name || 'Unnamed Match'}</strong>
                             <span class="pill-badge">${(m.type || 'real').toUpperCase()}</span>
                             <span class="pill-badge">${(m.outcome || 'win').toUpperCase()}</span>
-                            ${m.submittedAt ? `<span style="color: var(--text-muted); font-size: 12px;">${m.submittedAt}</span>` : ''}
+                            ${timeDetails ? `<span style="color: var(--text-muted); font-size: 12px;">${timeDetails}</span>` : ''}
                         </div>
                         <div style="display: flex; gap: 8px;">
                             <button type="button" class="primary" style="padding: 6px 14px; font-size: 12px;" onclick="openEditMatchModal(${idx})">Edit</button>
@@ -2044,6 +2142,7 @@
         analyticsTableBody.innerHTML = '';
 
         const savedMatches = getSavedMatches();
+        renderSubmissionLog();
         renderSavedMatchesHistory(savedMatches);
 
         const filterVal = document.getElementById('analyticsFilter')?.value || 'all';
